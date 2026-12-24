@@ -1,18 +1,27 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const sharp = require('sharp');
 
+const isVercel = Boolean(process.env.VERCEL);
 const UPLOAD_ROOT = process.env.UPLOAD_DIR
   ? path.resolve(process.env.UPLOAD_DIR)
-  : path.join(__dirname, '../../uploads');
+  : isVercel
+    ? path.join(os.tmpdir(), 'apexbuild-uploads')
+    : path.join(__dirname, '../../uploads');
 const IMAGE_DIR = path.join(UPLOAD_ROOT, 'images');
 const DOC_DIR = path.join(UPLOAD_ROOT, 'docs');
 
-[UPLOAD_ROOT, IMAGE_DIR, DOC_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
+function ensureUploadDirs() {
+  [UPLOAD_ROOT, IMAGE_DIR, DOC_DIR].forEach((dir) => {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  });
+}
+
+if (!isVercel) {
+  ensureUploadDirs();
+}
 
 const imageUpload = multer({
   storage: multer.memoryStorage(),
@@ -25,6 +34,8 @@ const imageUpload = multer({
 });
 
 async function saveOptimizedWebp(buffer, prefix = 'img') {
+  ensureUploadDirs();
+  const sharp = require('sharp');
   const filename = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.webp`;
   const target = path.join(IMAGE_DIR, filename);
   await sharp(buffer)
@@ -36,7 +47,14 @@ async function saveOptimizedWebp(buffer, prefix = 'img') {
 }
 
 const docStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, DOC_DIR),
+  destination: (req, file, cb) => {
+    try {
+      ensureUploadDirs();
+      cb(null, DOC_DIR);
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const safeExt = ['.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.webp'].includes(ext) ? ext : '.pdf';

@@ -1,10 +1,14 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { getRepo, getDbMode, connectDatabase } = require('../src/repositories/dataStore');
 
+const isVercel = Boolean(process.env.VERCEL);
 const BACKUP_DIR = process.env.BACKUP_DIR
   ? path.resolve(process.env.BACKUP_DIR)
-  : path.join(__dirname, '../backups');
+  : isVercel
+    ? path.join(os.tmpdir(), 'apexbuild-backups')
+    : path.join(__dirname, '../backups');
 
 const COLLECTIONS = [
   'SiteSettings',

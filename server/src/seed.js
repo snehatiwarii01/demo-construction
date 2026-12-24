@@ -480,19 +480,27 @@ async function seedDatabase() {
   const existingAdmin = await adminRepo.findOne({ email: adminEmail });
   if (!existingAdmin) {
     const rawPassword = process.env.ADMIN_PASSWORD;
-    if (process.env.NODE_ENV === 'production' && (!rawPassword || rawPassword === 'Admin@12345')) {
-      throw new Error(
-        'ADMIN_PASSWORD must be set to a strong, non-default password when NODE_ENV=production.'
-      );
+    const isWeakOrMissing = !rawPassword || rawPassword === 'Admin@12345';
+    if (process.env.NODE_ENV === 'production' && isWeakOrMissing) {
+      if (process.env.VERCEL) {
+        console.warn(
+          '[SEED:WARN] ADMIN_PASSWORD is not set to a strong non-default password. Skipping default admin account creation until configured in Vercel Environment Variables.'
+        );
+      } else {
+        throw new Error(
+          'ADMIN_PASSWORD must be set to a strong, non-default password when NODE_ENV=production.'
+        );
+      }
+    } else {
+      const passwordHash = await bcrypt.hash(rawPassword || 'Admin@12345', 10);
+      await adminRepo.create({
+        email: adminEmail,
+        passwordHash,
+        name: 'System Administrator',
+        role: 'superadmin',
+      });
+      console.log(`[SEED] Created default admin account: ${adminEmail}`);
     }
-    const passwordHash = await bcrypt.hash(rawPassword || 'Admin@12345', 10);
-    await adminRepo.create({
-      email: adminEmail,
-      passwordHash,
-      name: 'System Administrator',
-      role: 'superadmin',
-    });
-    console.log(`[SEED] Created default admin account: ${adminEmail}`);
   }
 
   // Ensure settings

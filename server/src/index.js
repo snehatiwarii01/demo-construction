@@ -18,6 +18,21 @@ const adminRoutes = require('./routes/adminRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 const isProd = process.env.NODE_ENV === 'production';
+const isVercel = Boolean(process.env.VERCEL);
+
+let initPromise = null;
+async function ensureInitialized() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await connectDatabase();
+      await seedDatabase();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
 
 // Trust Render / reverse-proxy headers so rate limiting & client IPs work accurately
 app.set('trust proxy', 1);
@@ -75,8 +90,33 @@ app.use('/api', apiLimiter);
 app.use('/uploads', express.static(UPLOAD_ROOT));
 
 // Health check
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, dbMode: getDbMode(), timestamp: new Date().toISOString() });
+app.get('/api/health', async (req, res) => {
+  try {
+    await ensureInitialized();
+    const missingEnv = [];
+    if (isProd && !process.env.JWT_SECRET) missingEnv.push('JWT_SECRET');
+    if (isProd && !process.env.ADMIN_PASSWORD) missingEnv.push('ADMIN_PASSWORD');
+    if (isProd && !process.env.MONGO_URI) missingEnv.push('MONGO_URI');
+    res.json({
+      ok: true,
+      dbMode: getDbMode(),
+      runtime: isVercel ? 'vercel' : 'node',
+      ...(missingEnv.length > 0 ? { missingEnv } : {}),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Ensure database & seed initialization runs once per cold start in serverless mode
+app.use('/api', async (req, res, next) => {
+  try {
+    await ensureInitialized();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use('/api/public', publicRoutes);
@@ -105,8 +145,7 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
-  await connectDatabase();
-  await seedDatabase();
+  await ensureInitialized();
 
   if (isProd && getDbMode() === 'local-json' && !process.env.DATA_DIR) {
     console.warn(
@@ -125,7 +164,11 @@ async function start() {
   });
 }
 
-start().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!isVercel && require.main === module) {
+  start().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = app;

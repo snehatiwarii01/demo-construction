@@ -1,12 +1,16 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const schemas = require('../models/schemas');
 
+const isVercel = Boolean(process.env.VERCEL);
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
-  : path.join(__dirname, '../../data');
+  : isVercel
+    ? path.join(os.tmpdir(), 'apexbuild-data')
+    : path.join(__dirname, '../../data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 let useMongo = false;
@@ -181,7 +185,7 @@ async function connectDatabase() {
   const uri = process.env.MONGO_URI;
   if (uri) {
     try {
-      await mongoose.connect(uri, { serverSelectionTimeoutMS: 2500 });
+      await mongoose.connect(uri, { serverSelectionTimeoutMS: 4000 });
       useMongo = true;
       console.log('[DB] Connected to MongoDB via Mongoose.');
       return { mode: 'mongodb' };

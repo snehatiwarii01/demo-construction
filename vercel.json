@@ -1,5 +1,7 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "framework": null,
   "buildCommand": "npm install --include=dev --prefix client && npm run build --prefix client && npm install --omit=dev --prefix server",
   "outputDirectory": "client/dist",
   "rewrites": [
@@ -12,7 +14,7 @@
       "destination": "/api/index.js"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|uploads/).*)",
       "destination": "/index.html"
     }
   ]

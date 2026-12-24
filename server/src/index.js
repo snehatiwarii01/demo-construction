@@ -90,6 +90,8 @@ app.use('/api', apiLimiter);
 app.use('/uploads', express.static(UPLOAD_ROOT));
 
 // Health check
+app.get('/favicon.ico', (req, res) => res.status(204).end());
+
 app.get('/api/health', async (req, res) => {
   try {
     await ensureInitialized();
